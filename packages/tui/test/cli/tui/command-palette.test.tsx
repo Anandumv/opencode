@@ -18,6 +18,72 @@ import { TestTuiContexts } from "../../fixture/tui-environment"
 import { emptyThemeSource } from "../../fixture/fixture"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 
+test("lists base-mode plugin palette commands while the dialog is open", async () => {
+  const runs: string[] = []
+
+  function Fixture() {
+    const dialog = useDialog()
+    Keymap.createLayer(() => ({
+      commands: [
+        {
+          id: "plugin.report",
+          title: "DCP: compression report",
+          palette: true,
+          run: () => void runs.push("report"),
+        },
+      ],
+    }))
+    Keymap.createLayer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "session.new",
+          title: "New session",
+          group: "Session",
+          palette: true,
+          run() {},
+        },
+      ],
+    }))
+    onMount(() => dialog.replace(() => <CommandPaletteDialog />))
+    return null
+  }
+
+  const app = await testRender(
+    () => (
+      <TestTuiContexts>
+        <ConfigProvider config={createTuiResolvedConfig()}>
+          <Keymap.Provider>
+            <ThemeProvider mode="dark" source={emptyThemeSource}>
+              <ToastProvider>
+                <DialogProvider>
+                  <Fixture />
+                </DialogProvider>
+              </ToastProvider>
+            </ThemeProvider>
+          </Keymap.Provider>
+        </ConfigProvider>
+      </TestTuiContexts>
+    ),
+    { width: 80, height: 24, kittyKeyboard: true },
+  )
+  app.renderer.start()
+
+  try {
+    await app.waitForFrame((frame) => frame.includes("DCP: compression report"))
+    await app.waitFor(() => app.renderer.currentFocusedEditor instanceof InputRenderable)
+
+    await app.mockInput.typeText("report")
+    await app.waitForFrame((frame) => frame.includes("DCP: compression report"))
+    expect(app.captureCharFrame()).not.toContain("No results found")
+
+    app.mockInput.pressEnter()
+    await app.waitFor(() => runs.includes("report"))
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("searches settings globally and opens the matching setting", async () => {
   let current: Info = { experimental: { "new-designs": false } }
   const service: Interface = {

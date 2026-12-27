@@ -22,7 +22,7 @@ function isSuggestedPaletteCommand(command: KeymapCommand) {
 }
 
 export function CommandPaletteDialog() {
-  const commands = Keymap.useCommands()
+  const commands = Keymap.usePaletteCommands()
   const shortcuts = Keymap.useShortcuts()
   const client = useContext(ClientContext)
   const data = useContext(DataContext)

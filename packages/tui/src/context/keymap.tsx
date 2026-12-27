@@ -379,35 +379,65 @@ function useLeaderActive() {
 function useCommands(): Accessor<readonly KeymapCommand[]> {
   const value = useValue()
   return useKeymapSelector((keymap) =>
-    keymap
-      .getCommandEntries({
+    mapCommandEntries(
+      keymap.getCommandEntries({
         visibility: "reachable",
-      })
-      .map((entry) => {
-        const command = entry.command.opencode ?? {
-          id: entry.command.name,
-          title: typeof entry.command.title === "string" ? entry.command.title : undefined,
-          description: typeof entry.command.desc === "string" ? entry.command.desc : undefined,
-          group: typeof entry.command.category === "string" ? entry.command.category : undefined,
-          enabled:
-            typeof entry.command.enabled === "boolean" || typeof entry.command.enabled === "function"
-              ? (entry.command.enabled as boolean | (() => boolean))
-              : undefined,
-          palette: entry.command.namespace === "palette" ? true : undefined,
-          slash: entry.command.slash,
-          suggested:
-            typeof entry.command.suggested === "boolean" || typeof entry.command.suggested === "function"
-              ? (entry.command.suggested as boolean | (() => boolean))
-              : undefined,
-        }
-        return {
-          ...command,
-          run: (input?: string) => {
-            value.dispatch(entry.command.name, input)
-          },
-        }
       }),
+      value,
+    ),
   )
+}
+
+// Palette listing must not depend on the current input mode: opening the dialog
+// pushes modal, which would hide base-mode plugin commands under "reachable".
+function usePaletteCommands(): Accessor<readonly KeymapCommand[]> {
+  const value = useValue()
+  return useKeymapSelector((keymap) => {
+    const seen = new Set<string>()
+    return mapCommandEntries(
+      keymap.getCommandEntries({
+        visibility: "registered",
+        namespace: "palette",
+      }),
+      value,
+    ).filter((command) => {
+      if (!command.id || seen.has(command.id)) return false
+      seen.add(command.id)
+      if (command.enabled === false) return false
+      if (typeof command.enabled === "function" && !command.enabled()) return false
+      return true
+    })
+  })
+}
+
+function mapCommandEntries(
+  entries: ReturnType<OpenTuiKeymap["getCommandEntries"]>,
+  value: ReturnType<typeof useValue>,
+): KeymapCommand[] {
+  return entries.map((entry) => {
+    const command = entry.command.opencode ?? {
+      id: entry.command.name,
+      title: typeof entry.command.title === "string" ? entry.command.title : undefined,
+      description: typeof entry.command.desc === "string" ? entry.command.desc : undefined,
+      group: typeof entry.command.category === "string" ? entry.command.category : undefined,
+      enabled:
+        typeof entry.command.enabled === "boolean" || typeof entry.command.enabled === "function"
+          ? (entry.command.enabled as boolean | (() => boolean))
+          : undefined,
+      palette: entry.command.namespace === "palette" ? true : undefined,
+      slash: entry.command.slash,
+      suggested:
+        typeof entry.command.suggested === "boolean" || typeof entry.command.suggested === "function"
+          ? (entry.command.suggested as boolean | (() => boolean))
+          : undefined,
+    }
+    return {
+      ...command,
+      run: (input?: string) => {
+        value.dispatch(entry.command.name, input)
+      },
+    }
+  })
 }
 
 function usePendingSequence() {
@@ -470,6 +500,7 @@ export const Keymap = {
   useShortcut,
   useLeaderActive,
   useCommands,
+  usePaletteCommands,
   usePendingSequence,
   useActiveKeys,
   useState,
