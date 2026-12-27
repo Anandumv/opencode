@@ -257,3 +257,74 @@ test("navigates to a locally known session by its ID without refetching", async 
     app.renderer.destroy()
   }
 })
+
+test("lists active-mode palette commands without exposing disabled layers or base shortcuts", async () => {
+  const calls: string[] = []
+  let dialog!: ReturnType<typeof useDialog>
+
+  function Fixture() {
+    dialog = useDialog()
+    Keymap.createLayer(() => ({
+      commands: [
+        {
+          id: "plugin.report",
+          title: "Plugin report",
+          group: "Plugin",
+          bind: "f9",
+          palette: true,
+          run: () => void calls.push("plugin.report"),
+        },
+      ],
+    }))
+    Keymap.createLayer(() => ({
+      enabled: false,
+      commands: [
+        {
+          id: "plugin.disabled",
+          title: "Disabled plugin command",
+          palette: true,
+          run: () => void calls.push("plugin.disabled"),
+        },
+      ],
+    }))
+    return null
+  }
+
+  const app = await testRender(
+    () => (
+      <TestTuiContexts>
+        <ConfigProvider config={createTuiResolvedConfig()}>
+          <Keymap.Provider>
+            <ThemeProvider mode="dark" source={emptyThemeSource}>
+              <ToastProvider>
+                <DialogProvider>
+                  <Fixture />
+                </DialogProvider>
+              </ToastProvider>
+            </ThemeProvider>
+          </Keymap.Provider>
+        </ConfigProvider>
+      </TestTuiContexts>
+    ),
+    { width: 80, height: 24, kittyKeyboard: true },
+  )
+  app.renderer.start()
+
+  try {
+    await app.waitFor(() => Boolean(dialog))
+    dialog.replace(() => <CommandPaletteDialog />)
+    await app.waitForFrame((frame) => frame.includes("Plugin report"))
+    expect(app.captureCharFrame()).not.toContain("Disabled plugin command")
+
+    app.mockInput.pressKey("F9")
+    expect(calls).toEqual([])
+
+    await app.waitFor(() => app.renderer.currentFocusedEditor instanceof InputRenderable)
+    await app.mockInput.typeText("report")
+    app.mockInput.pressEnter()
+    await app.waitFor(() => calls.includes("plugin.report"))
+    expect(calls).toEqual(["plugin.report"])
+  } finally {
+    app.renderer.destroy()
+  }
+})
